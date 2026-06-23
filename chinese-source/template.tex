@@ -1,0 +1,927 @@
+%! Mode:: "TeX:UTF-8"
+%! TEX program = xelatex
+\PassOptionsToPackage{quiet}{xeCJK}
+\documentclass[withoutpreface,bwprint]{cumcmthesis}
+\usepackage{etoolbox}
+\BeforeBeginEnvironment{tabular}{\zihao{-5}}
+\usepackage[numbers,sort&compress]{natbib}  % 文献管理宏包
+\usepackage[framemethod=TikZ]{mdframed}  % 框架宏包
+\usepackage{url}  % 网页链接宏包
+\usepackage{subcaption}  % 子图宏包
+\usepackage[ruled,vlined]{algorithm2e}
+\usepackage{amsmath,amssymb,bm,mathtools}
+\usepackage{algorithm}
+\usepackage[ruled,vlined,linesnumbered,noend]{algorithm2e}
+\usepackage{enumitem}
+\newcolumntype{C}{>{\centering\arraybackslash}X}
+\newcolumntype{R}{>{\raggedleft\arraybackslash}X}
+\newcolumntype{L}{>{\raggedright\arraybackslash}X}
+
+\title{基于全面遮蔽判定和事件驱动的贪心算法研究的无人机投弹问题}  % 论文标题
+
+
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+%% 正文
+\begin{document}
+
+\maketitle
+\begin{abstract}
+
+\textbf{对于问题一,}
+本文提出了全面遮蔽判定准则：通过全表面采样并采用最大距离判定方法，确保目标圆柱在任意时刻均处于烟雾覆盖之内，避免传统“目标中心”判据的偏差
+
+\textbf{对于问题二,}
+在统一的几何环境下，将无人机航向、速度、投放时刻与起爆时刻作为决策变量，建立最优化模型，采用事件驱动扫描与边界二分方法，求得单枚烟幕弹对导弹的最优遮蔽时长。
+
+\textbf{对于问题三,}
+扩展至单机三弹情形，本文设计了候选生成、支配删减与贪心—束搜索联合调度算法，最大化三枚烟幕弹的遮蔽并集时长，并通过小窗细化进一步提升解的精度。
+
+\textbf{对于问题四,}
+推广至三架无人机各投放一枚烟幕弹的场景，本文提出多源候选播种 + 三元组合搜索 + 定向细化的方法，在多机协同条件下实现了更长的整体遮蔽时长。
+
+\textbf{对于问题五,}
+考虑全部无人机与多枚导弹的复杂对抗，本文采用SUM 引导—AND 收敛的两阶段算法：先以和口径获得稳定覆盖，再通过重打分与定向细化提升三枚导弹同时被遮蔽的交集时长。
+最后，本文提出的全面遮蔽判定方法与分层优化框架兼具保守性与高效性，能够在复杂战场条件下有效提升目标的防护时长，为无人机集群协同防御导弹提供了可行的建模与算法支持。
+
+
+
+\keywords{无人机\quad  烟幕弹\quad  全面遮蔽\quad  贪心算法 \quad 束搜索}
+\end{abstract}
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%% 
+
+% \tableofcontents  % 目录
+% \newpage
+
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%  
+\section{问题背景及重述}
+\subsection{问题背景}
+烟幕干扰技术作为重要防御手段，通过形成气溶胶云团遮蔽目标、干扰敌方导弹，具备成本低、效费比高的优势。随着精确投放技术的发展，目前可借助无人机实现烟幕干扰弹的定点抛撒与定时起爆，从而在来袭导弹与受保护目标之间构建有效遮蔽屏障\textsuperscript{[1]}。现需针对空地导弹袭击场景，设计无人机投放烟幕干扰弹的最优策略。
+
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%% 
+
+\subsection{问题重述}
+相关条件如下：导弹飞行速度为300m/s，指向假目标飞行；真目标坐标为(0,200,0)；5架无人机与3枚导弹的初始位置已知；无人机可在70~140m/s的速度区间内调整航向与飞行速度；烟幕弹起爆后将形成下沉速度为3m/s的球状云团，该云团在10m范围内可提供最长20s的有效遮蔽效果。
+本研究需建立数学模型，对无人机的飞行参数及烟幕弹投放策略进行优化，以实现对真目标遮蔽时间最大化
+基于以上信息，解决以下问题：
+\par{\textbf{问题一}}  
+若FY1无人机以120m/s向假目标飞行，受领任务1.5s后投放烟幕干扰弹，3.6s后起爆，计算对M1导弹的有效遮蔽时长。
+\par{\textbf{问题二}}  
+对FY1的飞行方向、飞行速度、烟幕弹投放点及起爆点进行优化设计，以达到对M1遮蔽时间最长。
+\par{\textbf{问题三}}
+仅使用FY1投放3枚烟幕弹对M1进行干扰，提出该场景下的最优投放策略，并将策略结果输出至result1.xlsx文件。
+\par{\textbf{问题四}} 
+分别使用FY1、FY2、FY3，每架各投放1枚烟幕弹，对M1进行干扰，提出该场景下的最优投放策略，并将策略结果输出至result2.xlsx文件。
+\par{\textbf{问题五}}
+利用全部5架无人机，每架最多投放3枚烟幕弹，同时对M1、M2、M3进行干扰，提出该场景下的最优投放策略，并将策略结果输出至result3.xlsx文件。
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%% 
+
+\section{问题分析}
+\subsection{问题一分析}
+对于问题一，问题一的核心是构建空间中多目标在不同时间的相对位置关系，为了使得烟雾能够遮蔽真目标，我们需要M1与真目标边界上每一点的连线穿过以爆炸的烟幕干扰弹为中心的半径为十米的球。为了达成目标，我们以t为变量的参数方程来描述位置，对烟幕弹的不同运动状态（在飞机上，抛下未爆炸，爆炸）写出对应的不同位置方程.为了准确描述圆柱体真目标，我们建立了它侧面和上底面的极坐标方程。对表面进行采样，烟雾中心与视线的最大距离记为d，当d小于10m时，即为完全遮挡，对t进行初筛和细筛。
+
+\subsection{问题二分析}	
+对于问题二，问题二中FY1的速度方向，速度大小，投弹时刻和爆炸时刻均不固定，以它们作为约束变量。我们目标是优化遮蔽时长。通过物理直觉我们以方向作为第一优化变量,对方向在0到2pi上先进行筛选，然后对其他三个约束变量进行网格搜索，在求解t上我们遵循问题一的思路
+
+\subsection{问题三分析}
+对于问题三，问题三增加了投放烟雾弹的数量，为了得到最佳的遮蔽时长，在问题2的基础上我们需要找到三个烟雾弹的组合最佳策略，使得烟雾弹的连续遮蔽时间最长.我们通过网格化搜索，先进行方向的搜索，再进行速度搜索，在根据投放时刻和起爆时刻将出现全面遮蔽的烟雾弹加入候选集.用并集计算遮蔽时间和时长。最后对集合进行去重和最优化。得到优解，在优解附近进行微调。
+
+\subsection{问题四分析}
+对于问题四，在问题三的基础上每个导弹增加了在飞行和上的自由量，我们将所有自由量统一为一个六维度变量，前四维度为自变量包括速度大小，方向，投放时刻，引爆时刻。后两维是因变量包括遮蔽区间和时长，先在预先估计的小范围内做可行性判定，当常规的变量种子不能达到判定时再扩大速度和方向的搜索范围。对得到的可能结果以遮蔽时间长度和遮蔽区间进行评分，得到优解，在优解的区间范围内进行微调。
+\subsection{问题五分析}
+对于问题五，在前面问题的基础上增加了变量。为了保证问题五求解的可行性，我们依旧将连续遮蔽时长最大化作为主要优化目标,采取事件驱动的数值方法，，以是否遮蔽划分遮蔽时长的边界。生成每对FY-M组的较优候选。运用束搜索方法和启发式算法在满足约束的条件下，逐个考察每个组合。当并集遮蔽区间增长时纳入组合，得到最优解。
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%% 
+
+\section{模型假设}
+
+为简化问题，本文做出以下假设：
+
+\begin{itemize}[itemindent=2em]
+\item 假设1  不考虑空气阻力对涉及物体运动的影响
+\item 假设2  不考虑烟雾浓度的影响
+\item 假设3  只考虑完全遮蔽(即视线完全被遮挡）作为有效遮蔽
+\end{itemize}
+
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%% 
+
+\section{符号说明}
+\begin{table}[H]
+\centering
+\begin{tabularx}{\textwidth}{>{\hspace{0.5cm}}c>{\hspace{1cm}}Xc}
+\toprule
+符号        &说明      &单位 \\
+\midrule
+$FY_i(x_i,y_i,z_i)    $& 编号为i的无人机位置    &$(m,m,m)$ \\
+$M_i(x_i,y_i,z_i)    $& 编号为i的导弹位置    &$(m,m,m)$ \\
+$yw_i    $&编号为i的烟幕弹    &$\textbackslash$ \\
+$t_{d,i},t_{b,i}    $& 编号为i的烟幕弹投放初始时间，起爆初始时间    &$s$ \\
+$\hat{\mathbf u}_{FY_i}    $&编号为i的无人机单位方向向量    &$s$ \\
+$ϕ_i     $&编号为i的无人机航向角&      $rad$ \\
+$r,R     $&真目标半径，烟幕弹爆炸球体半径&      $m$ \\
+$L     $&遮蔽时长&      $s$ \\
+$v     $&无人机飞行速度&      $m/s$ \\
+$d\bigl(S_i(t),\overline{A(t)B}\bigr)     $&t时刻编号为i的点到线段的最近距离&      $m$ \\
+$λ     $&Lebesgue测度&      $m$ \\
+\bottomrule
+\end{tabularx}
+\label{tab:符号说明}
+\end{table}
+
+
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%% 
+
+\section{问题一的模型的建立和求解}
+\subsection{模型建立}
+\begin{itemize}
+  \item 假目标在原点 $O=(0,0,0)$；  
+  \item 真目标为圆柱：半径 $r=7\,\text{m}$，高 $h=10\,\text{m}$，顶面圆心 $C=(0,200,10)$；  
+  \item 导弹 $M_1$ 初始位置 $M_{1,0}=(20000,0,2000)$，恒速 $300\,\text{m/s}$，方向指向假目标；  
+  \item 无人机 $FY_1$ 初始位置 $FY_{1,0}=(17800,0,1800)$，水平飞行，速度 $v\in[70,140]$，航向角为 $\phi$；  
+  \item 烟幕弹 $yw_1$ 在 $t=t_d$ 投放，起爆于 $t=t_b\ (\ge t_d)$，爆炸后形成半径 $R=10$ m 的球体。
+\end{itemize}
+\begin{figure}[ht]
+\centering
+\includegraphics[width=0.75\textwidth]{figures/output2.png}
+\caption{各物体相对位置坐标}
+\label{fig:各物体相对位置坐标}
+\end{figure}
+{导弹 $M_1$}
+导弹飞行方向为
+\[
+\hat{\mathbf u}_{M_1}=\frac{O-M_{1,0}}{\|O-M_{1,0}\|}.
+\]
+因此，
+\[
+\mathbf M_1(t)=M_{1,0}+300\,\hat{\mathbf u}_{M_1}\,t.
+\]
+
+{无人机 $FY_1$}
+航向角为 $\phi$，则其单位方向向量为
+\[
+\hat{\mathbf u}_{FY_1}=(\cos\phi,\ \sin\phi,\ 0).
+\]
+无人机位置为
+\[
+\mathbf{FY}_1(t)=FY_{1,0}+v\,\hat{\mathbf u}_{FY_1}\,t.
+\]
+
+{烟幕弹 $yw_1$}
+投放至起爆前，烟幕弹做抛体运动：
+\[
+\mathbf S(t)=\mathbf{FY}_1(t_d)+v\hat{\mathbf u}_{FY_1}(t-t_d)+\tfrac12(0,0,-g)(t-t_d)^2,\quad t\le t_b.
+\]
+起爆后，烟幕弹球心以恒速下落：
+\[
+\mathbf S(t)=\mathbf S(t_b)+(0,0,-3)(t-t_b),\quad t>t_b.
+\]
+
+有效遮蔽时间窗为 $[t_b,\ t_b+20]$。
+
+
+{点到线段的最短距离}
+设 $S(t)$ 为烟幕球心，$A(t)=M_1(t)$ 为导弹位置，$B$ 为真目标表面点。  
+线段 $\overline{AB}$ 上的最近点为
+\tau\* = \operatorname{clip}\!\left(\frac{(S-A)\cdot(B-A)}{\|B-A\|^2},\,0,1\right)
+
+\[
+C=A+\tau\*(B-A).
+\]
+距离为
+\[
+d(S,\overline{AB})=\|S-C\|.
+\]
+
+\subsection{全面遮蔽条件}
+时刻 $t$ 的遮蔽条件为
+\[
+\max_{B\in(\text{圆柱侧面}\cup\text{顶面})} d\big(S(t),\overline{A(t)B}\big)\ \le\ R.
+\]
+
+{求解方法}
+{数值求解方法}
+为了求解问题一中的全面遮蔽时间，本研究采用数值扫描的方法，具体流程如下：
+
+\textbf{(1)时间离散：}  
+  在有效时段 $[t_b,t_b+20]$ 内进行时间扫描，首先以步长 $\Delta t=0.05\,\text{s}$ 粗扫；
+
+\textbf{(2)空间采样与判定：}  
+  对每个时刻 $t$，在圆柱体的顶面和侧面均匀采样表面点 $B$；  
+  对每个点计算
+  \[
+  d(S,\overline{AB})=\|S-C\|, \quad C=A+\tau\*(B-A),
+  \]
+  其中
+  \[
+  \tau\*=\min\!\Bigl(1,\ \max\!\bigl(0,\ \tfrac{(S-A)\cdot(B-A)}{\|B-A\|^2}\bigr)\Bigr).
+  \]
+  取最大值 $d_{\max}(t)$，若 $d_{\max}(t)\le R$，则判定该时刻被全面遮蔽；
+
+\textbf{(3)边界细化与结果统计：} 
+  在遮蔽状态翻转处，采用更小步长 $\Delta t=0.01\,\text{s}$ 进行细化计算；  
+  将连续满足遮蔽条件的时间段合并为遮蔽区间，并累加得到遮蔽总时长\textsuperscript{[2]}
+  \[
+  L=\sum_{k} \bigl(t^{(k)}_{\mathrm{end}}-t^{(k)}_{\mathrm{start}}\bigr).
+  \]
+
+\subsection{模型求解}
+
+\textbf{} 
+导弹的运动方程为
+\[
+\mathbf M_1(t) = (20000,\,0,\,2000) + 300t\,\hat{\mathbf u}_{M_1}.
+\]
+即
+\[
+\mathbf M_1(t) = \Bigl(20000 - \tfrac{300\cdot20000}{\sqrt{404000000}}t,\ 0,\ 2000 - \tfrac{300\cdot2000}{\sqrt{404000000}}t \Bigr).
+\]
+{无人机 $FY_1$ 的运动方程}
+\[
+\mathbf{FY}_1(t) = (17800,\,0,\,1800) + v t (\cos\phi,\,\sin\phi,\,0).
+\]
+{烟幕弹 $yw_1$ 的运动方程}
+\paragraph{(1) 起爆前 $t\le t_b$}
+\[
+\mathbf S(t) = \mathbf{FY}_1(t_d) + v (t-t_d)(\cos\phi,\,\sin\phi,\,0) + \tfrac12(0,0,-g)(t-t_d)^2.
+\]
+\[
+\cos\phi = -1, \quad \sin\phi = 0, \quad \phi = \pi \ (180^\circ).
+\]
+\paragraph{(2) 起爆后 $t>t_b$}
+\[
+\mathbf S(t) = \mathbf S(t_b) + (0,0,-3)(t-t_b).
+\]
+\[
+t_b = 5.1s
+\]
+{圆柱体表面采样方法}
+
+真目标圆柱体的半径为 $r=7\,\text{m}$，高度为 $h=10\,\text{m}$，顶面圆心为 
+\[
+C=(c_x,\,c_y,\,c_z) = (0,\,200,\,10).
+\]
+
+\subsection{侧面采样}
+圆柱侧面可以参数化为
+\[
+(x,y,z) = \bigl(c_x + r\cos\theta,\ \ c_y + r\sin\theta,\ \ z \bigr),
+\]
+其中 $\theta \in [0,2\pi)$，$z \in [0,h]$。
+
+数值计算时，可对 $\theta$ 和 $z$ 分别离散为
+\[
+\theta_i = \frac{2\pi i}{N_\theta}, \quad i=0,1,\ldots,N_\theta-1,
+\]
+\[
+z_j = \frac{j}{N_z}h, \quad j=0,1,\ldots,N_z,
+\]
+从而得到侧面采样点
+\[
+(x_{i,j},y_{i,j},z_{i,j}) = \bigl(c_x+r\cos\theta_i,\ c_y+r\sin\theta_i,\ z_j \bigr).
+\]
+
+{顶面采样}
+圆柱顶面为圆盘，可采用极坐标参数化：
+\[
+(x,y,z) = \bigl(c_x + r'\cos\theta,\ \ c_y + r'\sin\theta,\ \ c_z \bigr),
+\]
+其中 $r' \in [0,r], \ \theta \in [0,2\pi)$。
+
+数值采样时，取
+\[
+r'_k = \frac{k}{N_r}r, \quad k=0,1,\ldots,N_r,
+\]
+\[
+\theta_l = \frac{2\pi l}{N_\theta}, \quad l=0,1,\ldots,N_\theta-1,
+\]
+从而得到顶面采样点
+\[
+(x_{k,l},y_{k,l},z_{k,l}) = \bigl(c_x+r'_k\cos\theta_l,\ c_y+r'_k\sin\theta_l,\ c_z \bigr).
+\]
+
+{采样集合}
+最终的圆柱表面采样点集由侧面采样点和顶面采样点并集组成：
+\[
+\mathcal{P} = \{(x_{i,j},y_{i,j},z_{i,j})\}\ \cup\ \{(x_{k,l},y_{k,l},z_{k,l})\}.
+\]
+在数值计算中，取适当的 $N_\theta,N_z,N_r$ 即可获得近似均匀的表面点分布。
+\begin{figure}[ht]
+\centering
+\includegraphics[width=0.75\textwidth]{figures/output3.png}
+\caption{圆柱体模型}
+\label{fig:圆柱体模型}
+\end{figure}
+
+\textbf{}
+{基于采样的数值求解方法}
+
+在得到圆柱表面采样点集
+\[
+\mathcal{P} = \{(x_{i,j},y_{i,j},z_{i,j})\}\ \cup\ \{(x_{k,l},y_{k,l},z_{k,l})\},
+\]
+之后，可以进行如下数值求解步骤：
+
+\textbf{(1)时间离散：}  
+  在有效时间窗 $[t_b,t_b+20]$ 内，将时间离散为序列
+  \[
+  t_m = t_b + m\Delta t, \quad m=0,1,\ldots,M,
+  \]
+  其中初始采用步长 $\Delta t = 0.05\,\text{s}$。
+
+\textbf{(2)计算最不利距离：}  
+  对于每一个采样时刻 $t_m$，导弹位置为 $\mathbf A(t_m)$，烟幕球心为 $\mathbf S(t_m)$。  
+  对每一个表面采样点 $B\in\mathcal{P}$，计算点到线段的最短距离
+  \[
+  d(S,\overline{AB}) = \|S-C\|, \quad 
+  C = A + \tau\*(B-A),
+  \]
+  其中
+  \[
+  \tau\*=\min\!\Bigl(1,\ \max\!\bigl(0,\ \tfrac{(S-A)\cdot(B-A)}{\|B-A\|^2}\bigr)\Bigr).
+  \]
+
+  记
+  \[
+  d_{\max}(t_m) = \max_{B\in\mathcal{P}} d(S(t_m),\overline{A(t_m)B}).
+  \]
+
+\textbf{(3)遮蔽判定与细化：}  
+  若 $d_{\max}(t_m) \le R$，则认为该时刻满足全面遮蔽。  
+  将满足条件的时间点合并为遮蔽区间。  
+  在遮蔽状态的翻转处，将步长细化为 $\Delta t = 0.01\,\text{s}$，重新计算以提高边界精度。
+
+\textbf{(4)总时长计算：}  
+  设得到的遮蔽区间为 $\{[t^{(k)}_{\mathrm{start}},\ t^{(k)}_{\mathrm{end}}]\}$，  
+  遮蔽总时长为
+  \[
+  L = \sum_k \Bigl(t^{(k)}_{\mathrm{end}} - t^{(k)}_{\mathrm{start}}\Bigr).
+  \]
+
+\subsection{求解结果}
+
+遮蔽总时长为
+\[
+L = 9.445 - 8.065 = 1.380 \,\text{s}.
+\]
+
+\subsection*{结论}
+由此可见，在题设参数下，虽然无法实现长时间遮蔽，但仍可在
+$[8.065,\,9.445]$ s 内形成连续约 $1.38$ 秒的全面遮蔽。
+\begin{figure}[ht]
+\centering
+\includegraphics[width=0.75\textwidth]{figures/output.png}
+\caption{全面遮蔽变化}
+\label{fig:全面遮蔽变化}
+\end{figure}
+
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%% 
+
+\section{问题二的模型的建立和求解}
+\subsection{模型建立}
+{问题二：遮蔽最优策略的建模与求解}
+
+{问题描述}
+
+无人机 $FY_1$ 在飞行过程中可投放烟幕弹 $yw_1$，利用其爆炸后的球形烟雾遮蔽导弹 $M_1$ 对真目标的视线。题设要求在起爆后 $20\ \mathrm{s}$ 内，寻找无人机速度、航向、投放时刻和起爆时刻的最优组合，使得圆柱真目标在导弹视角下获得尽可能长的全面遮蔽时间。
+延续问题一
+遮蔽判定为
+\[
+\max_{B\in\partial\Pi(t)} d\bigl(S(t),\overline{A(t)B}\bigr)\ \le\ R.
+\
+\subsubsection*{优化模型}
+设计变量为 $(\phi,v,t_d,t_b)$，优化模型为
+\[
+\max_{\phi,v,t_d,t_b}\quad L(\phi,v,t_d,t_b)
+=\int_{t_b}^{t_b+20}\mathbf 1\!\left[\max_{B\in\partial\Pi(t)} d(S,\overline{AB})\le R\right]\mathrm{d}t ,
+\]
+约束条件：
+\[
+70\le v\le 140,\quad t_d\ge 0,\quad t_b\ge t_d,\quad t_b+20\le T_{\max}.
+\]
+
+
+
+
+
+\subsection{模型求解}
+
+实现中以三层密度的离散点集近似 $\Sigma$，并做向量化并行计算；一旦存在某点 $d_{\min}>R$ 则\emph{早停}判定为非完全遮蔽。
+
+{表面离散与点集分层}
+\begin{itemize}[leftmargin=1.5em]
+\item \textbf{\FAST 层} $P_{\FAST}$：顶面外环等角采样 $+$ 顶面中心（$\sim 25$ 点），用于快速筛查；
+\item \textbf{\COARSE 层} $P_{\COARSE}$：顶面圆盘“由外向内同心环” $+$ 侧面 $(\theta,z)$ 网格（中等密度），为主判定集；
+\item \textbf{\FINE 层} $P_{\FINE}$：在 $P_{\COARSE}$ 基础上加密，用于边界二分与数值自检。
+\end{itemize}
+顶面采用由外向内的顺序以利早停；侧面采用角度$\times$高度均匀网格。
+
+{两级快拒与 \AABB 快筛（细节）}
+为显著减少进入全表面复核的次数，引入两级快拒：
+\paragraph{外包球快拒}
+圆柱的外包球半径
+\begin{equation}
+R_{\text{out}}=\sqrt{r_{\text{cyl}}^2+h_{\text{cyl}}^2}.
+\end{equation}
+若 $\norm{S(t)-C}>R+R_{\text{out}}$，则球心到圆柱整体的最小距离大于 $R$，必不可能完全遮蔽，直接判 False。
+
+\paragraph{\AABB 快筛与``线段加粗盒''}
+取导弹位置 $A(t)$ 与圆柱中心 $C$ 的线段 $\overline{A(t)C}$ 的轴对齐包围盒
+\[
+B_{\text{seg}}=[\min(A,C),\ \max(A,C)]\subset\R^3.
+\]
+为考虑云团半径 $R$ 的影响，使用\emph{Minkowski 外扩}（各轴各向外扩 $R$）
+\begin{equation}
+\tilde B_{\text{seg}}=[\min(A,C)-R,\ \max(A,C)+R]. \label{eq:inflated}
+\end{equation}
+圆柱的 \AABB 为
+\[
+B_{\text{cyl}}=[(c_x-r_{\text{cyl}},\,c_y-r_{\text{cyl}},\,0),\ (c_x+r_{\text{cyl}},\,c_y+r_{\text{cyl}},\,h_{\text{cyl}})].
+\]
+两 \AABB 是否相交可在三个坐标轴上分别做区间重叠测试：
+\begin{equation}
+[x_{\min}^{(1)},x_{\max}^{(1)}]\cap[x_{\min}^{(2)},x_{\max}^{(2)}]\neq\emptyset,\quad
+[y\text{-axis}],[z\text{-axis}] \text{ 同理}. \label{eq:overlap}
+\end{equation}
+若任一坐标轴不重叠，则 $\tilde B_{\text{seg}}\cap B_{\text{cyl}}=\emptyset$，不可能完全遮蔽，判 False。
+该判定仅需常数级比较操作，极为高效。
+{事件驱动扫描与二分法定位边界}
+设有效时间窗 $I_{\text{eff}}=[t_0,t_1]$（$t_0=t_{\text{boom}}$，$t_1=\min\{t_{\text{boom}}+20,T_{\max}\}$）。
+在 $I_{\text{eff}}$ 内寻找满足完全遮蔽判定的若干区间并求并集时长
+$L=\sum_i (b_i-a_i)$。
+
+\paragraph{事件驱动扫描（自适应步长）}
+\begin{itemize}[leftmargin=1.5em]
+\item 初始步长 $\Delta t=\SI{0.2}{s}$；若相邻采样点判定状态不变，则指数放大步长（例如每次乘 $2$，上限 $\Delta t_{\max}=\SI{1.6}{s}$）以减少调用次数；
+\item 一旦发现相邻时刻状态发生翻转（False$\leftrightarrow$True），触发边界定位（见下）。
+\end{itemize}
+
+\paragraph{二分法定位边界（容差 \texttt{EDGE\_TOL}）}
+设在 $[t_{\ell},t_{h}]$ 上状态翻转，令容差 $\varepsilon_t=\SI{0.01}{s}$。
+\begin{itemize}[leftmargin=1.5em]
+\item 迭代执行：$t_m=\tfrac12(t_{\ell}+t_{h})$，在更密的 $P_{\FINE}$ 上判定 $t_m$ 的真值；
+\item 若 $t_m$ 与 $t_{\ell}$ 同真值，则 $t_{\ell}\leftarrow t_m$，否则 $t_h\leftarrow t_m$；
+\item 当 $t_h-t_{\ell}\le \varepsilon_t$ 时停止，得到边界时刻（进入或离开完全遮蔽）。
+\end{itemize}
+
+\subsection{求解结果}
+时间在4.488s左右，速度方向在179.14度(即沿x轴方向），速度大小在121m/s左右，投放时间0.6s，爆炸时间4.2s
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%% 
+
+\section{问题三的模型的建立和求解}
+\subsection{模型建立}
+无人机 $FY_1$ 在整个飞行过程中保持\emph{统一的航向与速度} $(\phi,v)$，并可在飞行途中依次投放三枚烟幕弹 $yw_1^{(i)}$（$i=1,2,3$）。
+第 $i$ 枚弹在投放时刻 $t_{d,i}$ 脱离无人机，起爆时刻为 $t_{b,i}$，起爆后形成半径 $R$ 的球形烟雾并以 $3\,\mathrm{m/s}$ 匀速下沉；每枚弹的有效观察窗限定为 $[t_{b,i},\,\min(t_{b,i}+20,\,T_{\max})]$。
+三枚弹之间满足\emph{投放间隔约束} $t_{d,i+1}-t_{d,i}\ge 1\,\mathrm{s}$。
+设导弹位置为 $A(t)$，第 $i$ 枚烟雾球心为 $S_i(t)$，目标圆柱的完整表面为 $\partial\Pi(t)$（按问题一的几何与记号）。
+
+\paragraph{遮蔽判定（与问题一一致）}
+在任意时刻 $t$，若
+\[
+\max_{B\in\partial\Pi(t)} d\!\left(S_i(t),\,\overline{A(t)B}\right)\ \le\ R,
+\]
+则称「第 $i$ 枚弹在时刻 $t$ 实现对目标的\emph{全面遮蔽}」。记其指示函数为
+\[
+\chi_i(t;\phi,v,t_{d,i},t_{b,i})
+:=\mathbf 1\!\left[
+t\in[t_{b,i},\,\min(t_{b,i}+20,\,T_{\max})]\ \wedge\
+\max_{B\in\partial\Pi(t)} d\!\left(S_i(t),\overline{A(t)B}\right)\le R
+\right].
+\]
+
+\subsubsection*{优化模型}
+\textbf{设计变量}为统一航向与速度 $(\phi,v)$ 以及三枚烟幕弹的投放/起爆时刻
+\[
+\bm{x}=\bigl(\phi,\,v,\,t_{d,1},t_{b,1},\,t_{d,2},t_{b,2},\,t_{d,3},t_{b,3}\bigr).
+\]
+\textbf{目标}为在 $[0,T_{\max}]$ 内最大化三枚烟幕弹造成的\emph{全面遮蔽时间并集}的测度（可不连续）。
+用指示函数的“或”来表示并集：
+\[
+\max_{\bm{x}}\quad
+L(\bm{x})
+=\int_{0}^{T_{\max}}
+\mathbf 1\!\Bigl[
+\chi_1(t;\bm{x})=1\ \vee\ \chi_2(t;\bm{x})=1\ \vee\ \chi_3(t;\bm{x})=1
+\Bigr]\ \mathrm{d}t.
+\]
+等价地，也可写成对各弹有效窗的并集测度
+\[
+L(\bm{x})
+=\lambda\!\left(
+\bigcup_{i=1}^{3}
+\Bigl\{\,t\in[t_{b,i},\,\min(t_{b,i}+20,\,T_{\max})]\
+:\ \max_{B\in\partial\Pi(t)} d\!\left(S_i(t),\overline{A(t)B}\right)\le R
+\Bigr\}
+\right),
+\]
+其中 $\lambda(\cdot)$ 表示集合的 Lebesgue 测度（长度）。
+
+\paragraph{约束条件}
+\[
+\begin{aligned}
+&\text{速度与航向统一：}& &\phi\in[0,2\pi),\quad 70\le v\le 140.\\[2pt]
+&\text{时间可行域：}& &0\le t_{d,i}\le t_{b,i}\le T_{\max},\qquad
+t_{b,i}+20\le T_{\max},\quad i=1,2,3.\\[2pt]
+&\text{投放间隔（同一无人机，相邻两弹）：}&
+&t_{d,2}-t_{d,1}\ge 1,\qquad t_{d,3}-t_{d,2}\ge 1.\\[2pt]
+&\text{（可选）起爆延迟范围：}& &
+t_{b,i}-t_{d,i}\in[\Delta_{\min},\,\Delta_{\max}]\ \ \text{（若题设给定，如 }[3.6,6.8]\text{）}.
+\end{aligned}
+\]
+
+\paragraph{说明}
+\begin{itemize}
+  \item 目标函数通过对「三枚弹任意一枚实现全面遮蔽」的时刻集合取并集并计量长度，天然避免重叠时间的重复计数。
+  \item 统一 $(\phi,v)$ 体现问题对全程\emph{恒定航向与速度}的要求；若需扩展到多无人机或多速度段，仅需在设计变量与约束中相应放宽。
+  \item 若需要在实现层面限制每枚弹的观察窗为 $[t_{b,i},\,t_{b,i}+20]$（不与 $T_{\max}$ 截断），可将 $t_{b,i}+20\le T_{\max}$ 作为硬约束并把积分域简化为 $[0,T_{\max}]$。
+\end{itemize}
+\subsection{模型求解}
+\paragraph{数值求解算法}
+
+整体思路为：在航向 $\phi$、速度 $v$ 网格上进行全局搜索，
+在每个 $(\phi,v)$ 下生成候选遮蔽区间，并通过三弹调度搜索最大化并集时长\textsuperscript{[3]}，
+最后对最优解进行小范围细化并复核边界。
+
+\begin{algorithm}[H]
+\caption{问题3的数值求解流程}
+\KwIn{参数范围：$\phi\in[0,2\pi),\ v\in[70,140],\ t_{d,i},t_{b,i}$ 网格；最大时长 $T_{\max}$}
+\KwOut{最优 $(\phi^*,v^*,t_{d,i}^*,t_{b,i}^*)$ 及最大遮蔽时长 $L^*$}
+
+初始化最优覆盖 $L^*\gets 0$\;
+
+\ForEach{$\phi$ in 航向网格}{
+  \ForEach{$v$ in 速度网格}{
+    候选集 $\mathcal{C}\gets \emptyset$\;
+    \ForEach{$t_d$ in 投放时刻网格}{
+      \ForEach{$d_b$ in 起爆延迟网格}{
+        $t_b\gets t_d+d_b$\;
+        \If{该组合出现过全面遮蔽}{
+          计算遮蔽区间 $(a,b)$ 及时长 $L$\;
+          将 $(t_d,t_b,a,b,L)$ 加入候选集 $\mathcal{C}$\;
+        }
+      }
+    }
+    候选集去重与支配删减，按 $L$ 排序\;
+    使用 \emph{三弹调度}：  
+    \quad 在 $\mathcal{C}$ 中挑选满足间隔约束的三枚，  
+    \quad 最大化遮蔽区间并集长度，得到 $(\phi,v)$ 下的最优 $L$\;
+    \If{$L>L^*$}{
+      更新全局最优解：$L^*\gets L$, 保存参数组合\;
+    }
+  }
+}
+
+在最优解附近，对 $(t_{d,i},t_{b,i})$ 做小窗口微调，进一步优化 $L^*$\;
+
+对最优解的并集边界做高密度采样复核，确保边界判定正确\;
+
+\Return{$(\phi^*,v^*,t_{d,i}^*,t_{b,i}^*,L^*)$}
+\end{algorithm}
+
+\subsection{求解结果}
+第一枚干扰弹的投放点坐标是 (17717.20, 0.41, 1800) 米，起爆点坐标是 (17165.21, 3.17, 1721.60) 米，有效干扰时长为 3.83 秒。
+
+第二枚干扰弹的投放点坐标是 (17236.97, 2.81, 1800) 米，起爆点坐标是 (16491.78, 6.54, 1657.12) 米，有效干扰时长为 2.30 秒。
+
+第三枚干扰弹的投放点坐标是 (17002.37, 3.99, 1800) 米，起爆点坐标是 (16174.38, 8.13, 1623.60) 米，有效干扰时长为 1.06 秒
+\begin{figure}[ht]
+\centering
+\includegraphics[width=0.75\textwidth]{figures/problem3.png}
+\caption{最佳遮蔽区间}
+\label{fig:最佳遮蔽区间}
+\end{figure}
+\begin{figure}[ht]
+\centering
+\includegraphics[width=0.75\textwidth]{figures/problem3-1.png}
+\caption{在区间中点对应的状态}
+\label{fig:在区间中点对应的状态}
+\end{figure}
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%% 
+
+\section{问题四的模型的建立和求解}
+\subsection{模型建立}
+\paragraph{设计变量}
+三架无人机 $\mathrm{FY}_k\ (k=1,2,3)$ 各投放一枚烟幕弹。每架 无人机 拥有独立的航向、速度与时序变量
+\[
+\bm{x}=
+\bigl(
+\phi_1,v_1,t_{d,1},t_{b,1},\;
+\phi_2,v_2,t_{d,2},t_{b,2},\;
+\phi_3,v_3,t_{d,3},t_{b,3}
+\bigr).
+\]
+其中 $\phi_k$ 为水平航向角、$v_k$ 为恒定水平速度；$t_{d,k}$ 为投放时刻、$t_{b,k}$ 为起爆时刻。起爆后，烟云中心以 $3\,\mathrm{m/s}$ 竖直下沉，烟半径为 $R$。
+
+\paragraph{几何/遮蔽判定}
+设导弹在时刻 $t$ 的位置为 $A(t)$，目标圆柱的可见边界记为 $\partial \Pi(t)$；第 $k$ 枚烟幕弹在时刻 $t$ 的烟心为 $S_k(t)$。
+全面遮蔽的判定同前：
+\[
+\max_{B\in\partial \Pi(t)} d\!\left(S_k(t),\,\overline{A(t)B}\right)\ \le\ R.
+\]
+第 $k$ 枚烟幕弹的有效遮蔽区间为
+\[
+\mathcal{I}_k(\bm{x})
+=\Bigl\{\,t\in[t_{b,k},\,t_{b,k}+20] : 
+\max_{B\in\partial\Pi(t)} d\!\left(S_k(t),\overline{A(t)B}\right)\le R
+\Bigr\}.
+\]
+
+\paragraph{目标函数（并集长度最大化）}
+\[
+\max_{\bm{x}}\quad
+L(\bm{x})
+=\lambda\!\left(\ \bigcup_{k=1}^{3} \mathcal{I}_k(\bm{x})\ \right),
+\]
+其中 $\lambda(\cdot)$ 为时间测度（长度）。
+
+\paragraph{约束条件}
+\[
+\begin{aligned}
+& 70 \le v_k \le 140,\quad \phi_k\in[0,2\pi), \qquad k=1,2,3,\\[2pt]
+& 0.6 \le t_{d,k} \le t_{b,k},\quad 
+  t_{b,k}-t_{d,k}\in[\Delta_{\min},\Delta_{\max}]=[3.6,6.8],\\[2pt]
+& t_{b,k}+20 \le T_{\max}\quad(\text{如 }T_{\max}=80),\qquad k=1,2,3.
+\end{aligned}
+\]
+（每架 无人机 仅投 1 枚，故不存在同一 无人机 内的多弹间隔约束。）
+\subsection{模型求解}
+整体采用“事件驱动的几何判定 + 候选播种 + 组合并集最大化 + 局部细化 + 边界复核”的框架\textsuperscript{[4]。相较问题三，本题需要为三架不同初始位姿的 无人机 分别生成功能强的单弹候选，并在三份候选集上做三元组合以最大化并集时长。
+
+\paragraph{A. 四层判定核（快拒 $\to$ 快拒 $\to$ 快筛 $\to$ 复核）}
+对任意 $(\phi_k,v_k,t_{d,k},t_{b,k})$ 与时刻 $t$：
+\begin{enumerate}[leftmargin=1.6em,itemsep=2pt]
+  \item \textbf{外包球快拒}：若 $d\bigl(S_k(t),\overline{A(t)C}\bigr) > R + R_{\text{out}}$（$C$ 为圆柱心，$R_{\text{out}}=\sqrt{r^2+h^2}$），则不可能全面遮蔽；
+  \item \textbf{AABB 快拒}：基于“半径为 $R$ 的视线线段膨胀管”与圆柱 AABB 的相交性；
+  \item \textbf{顶外圈+顶心快筛}：用稀疏点集 $P_{\text{FAST}}$ 检测 $\max d_{\text{seg}}\le R$ 的必要条件；
+  \item \textbf{全表面复核（必做）}：对较密采样 $P_C$ 计算 $\max d_{\text{seg}}$ 作最终判定；边界二分时用更密的 $P_F$。
+\end{enumerate}
+
+\paragraph{B. 事件驱动扫描与边界二分}
+对单枚弹扫描 $t\in[t_{b,k},\,\min(t_{b,k}+20,T_{\max})]$，采用指数放大步长捕捉状态翻转；一旦发现从“非遮蔽”到“遮蔽”或相反的翻转，则在局部区间内用二分定位边界到容差 $\text{EDGE\_TOL}$，输出遮蔽区间集合及总长度。
+
+\paragraph{C. 候选生成（每架 无人机 独立），三通道播种}
+为每架 无人机 生成若干单弹候选 $(\phi,v,t_d,t_b,\text{itv},L)$，并按“区间起止（四舍五入）”去重、评分排序后保留前 $N$：
+\begin{enumerate}[leftmargin=1.6em,itemsep=2pt]
+  \item \textbf{Pass-A 常规播种}：在 $\phi$ 网格、$t_d$ 网格、延迟 $d_b=t_b-t_d$ 网格上枚举；由 $(\phi,t_b)$ 反推“隐含速度” $v^\star$（沿航向在 $t_b$ 内投影可达目标走廊），在 $v^\star$ 附近与若干基准速上试探；先做“快速可行事件”筛；通过者再完整测量。
+  \item \textbf{Pass-B 宽域兜底}：当常规播种不足时，扩大 $\phi$、$v$ 的搜索域，以较粗粒度遍历获取可行覆盖。
+  \item \textbf{Pass-C LOS 拦截播种}：在导弹—目标连线的“走廊”上选取就近最短点的准拦截解，得到种子航向 $\phi_0$ 与速度 $v^\star$，对 $\phi,v$ 做局部扰动并配合延迟网格筛选；设置“可达性预筛”，若 $t_b$ 内以 $V_{\max}$ 仍不可达走廊邻域（留缓冲）则跳过。
+\end{enumerate}
+候选评分可取 $\text{score}=L+\alpha\cdot\max(0,b-t_b)$（偏好“爆后越快出现遮蔽越好”），并按区间键去重（如以 $(\lfloor 100a\rceil,\lfloor 100b\rceil)$ 聚类，择优保留）。
+
+\paragraph{D. 三元组合并集最大化}
+令三架 无人机 候选集分别为 $\mathcal{C}_1,\mathcal{C}_2,\mathcal{C}_3$，各截取前 $N$ 条。对任意 $(c_1,c_2,c_3)\in\mathcal{C}_1\times\mathcal{C}_2\times\mathcal{C}_3$，计算三者遮蔽区间的并集与总覆盖长度，记录全局最佳组合。并集采用端点扫线（$+1/-1$ 计数）线性时间合并。
+
+\paragraph{E. 单枚时序细化（定差微调）}
+固定延迟 $d=t_b-t_d$ 不变，在小窗内微调 $t_d$（并据约束回推 $t_b\in[t_d+3.6,t_d+6.8]$），每次重测单枚区间并重算三者并集，若覆盖提升则接受。
+
+\paragraph{F. 定向细化（二次提纯）}
+在已有较优组合基础上，对关键时段做小窗重搜（如 FY2 针对 $9\!\sim\!22\,\mathrm{s}$ 中段、FY3 针对 $28\!\sim\!34\,\mathrm{s}$ 尾段），若并集提升则替换对应 无人机 的单枚解。该步骤设置计算预算，时间到即停。
+
+\paragraph{G. 并集边界自检（高密复核）}
+对并集的首末边界，定位“在该边界处起作用的那枚弹”，用高密采样 $P_F$ 复核 $\max d_{\text{seg}}$，并验证边界内外微小偏移 $\pm\delta$ 的“内真外假”}。
+
+% ===========================
+% 伪代码
+% ===========================
+\begin{algorithm}[H]
+\caption{问题四数值求解流程（3 架无人机各 1 枚）}
+\KwIn{三架无人机初始位姿；参数 $R,r,h,T_{\max},[\Delta_{\min},\Delta_{\max}]$；网格与预算}
+\KwOut{最优三元组 $(\phi_k^*,v_k^*,t_{d,k}^*,t_{b,k}^*)$ 与最大并集时长 $L^*$}
+
+\BlankLine
+\textbf{候选生成：}\;
+\For{$k\in\{1,2,3\}$}{
+  用 Pass-A/Pass-B/Pass-C 为第 $k$ 架无人机生成候选集 $\mathcal{C}_k$；\;
+  区间键去重，按评分截断保留前 $N$。\;
+}
+
+\BlankLine
+\textbf{三元组合：}\;
+$L^*\leftarrow 0$，记录器 $\mathsf{Best}\leftarrow\varnothing$\;
+\For{$c_1\in \mathcal{C}_1$}{
+  \For{$c_2\in \mathcal{C}_2$}{
+    \For{$c_3\in \mathcal{C}_3$}{
+      计算 $U\!=\!\mathcal{I}_1(c_1)\cup\mathcal{I}_2(c_2)\cup\mathcal{I}_3(c_3)$ 与 $\lambda(U)$；\;
+      \If{$\lambda(U)>L^*$}{ $L^*\!\leftarrow\!\lambda(U)$； $\mathsf{Best}\!\leftarrow\!(c_1,c_2,c_3,U)$；}
+    }
+  }
+}
+
+\BlankLine
+\textbf{单枚细化：}\;
+\For{$c_k$ 在 $\mathsf{Best}$ 中}{
+  固定 $d_k=t_{b,k}-t_{d,k}$，在小窗内枚举 $t_{d,k}$（并据约束修正 $t_{b,k}$），\;
+  重测单枚区间并重算并集；若 $L$ 提升则更新 $\mathsf{Best}$。\;
+}
+
+\BlankLine
+\textbf{定向细化（预算内）：}\;
+在给定时段（如 $[9,22]$ s、$[28,34]$ s）对对应 无人机 做小窗重搜；\;
+若并集覆盖提升则替换并更新 $L^*$。\;
+
+\BlankLine
+\textbf{边界复核：}\;
+对并集 $U$ 的首末边界，定位生效烟幕弹并用高密采样 $P_F$ 复核：\;
+验证边界内外 $\pm\delta$ 的“内真外假”及 $d_{\max}\!\approx\!R$。\;
+
+\Return $\mathsf{Best}$ 及 $L^*$。
+\end{algorithm}
+
+\subsection{求解结果}
+FY1 的运动方向为 179.14°，速度为 120 米/秒。投放点坐标是 (17725.61, 1.12, 1800) 米，起爆点坐标是 (17293.66, 7.60, 1736.50) 米，有效干扰时长为 4.49 秒。
+
+FY2 的运动方向为 270.00°，速度为 100 米/秒。投放点坐标是 (12000.00, 658.00, 1400) 米，起爆点坐标是 (12000.00, 38.00, 1211.64) 米，有效干扰时长为 3.83 秒。
+
+FY3 的运动方向为 92.57°，速度为 135.14 米/秒。投放点坐标是 (5888.70, -515.92, 700) 米，起爆点坐标是 (5860.88, 105.11, 596.32) 米，有效干扰时长为 3.01 秒。总时长11.4s
+\begin{figure}[ht]
+\centering
+\includegraphics[width=0.75\textwidth]{figures/problem4_timeline.png}
+\caption{组合遮蔽区间示意}
+\label{fig:组合遮蔽区间示意}
+\end{figure}
+\section{问题五的模型的建立和求解}
+\subsection{模型建立}
+\subsubsection*{优化模型}
+\textbf{设计变量}为每枚烟幕弹的所属无人机及其参数：
+\[
+\bm{x}=\Bigl\{\,\bigl(j_k,\,\phi_{j_k},\,v_{j_k},\,t_{d,k},\,t_{b,k}\bigr)\,\Bigr\}_{k=1}^K,
+\]
+其中 $j_k$ 表示投放第 $k$ 枚弹的无人机编号。
+
+\textbf{目标}为在 $[0,T_{\max}]$ 内，最大化三枚导弹各自遮蔽时间并集的总和：
+\[
+\max_{\bm{x}}\quad
+L(\bm{x})
+=\sum_{i=1}^3
+\int_{0}^{T_{\max}}
+\mathbf 1\!\Bigl[
+\bigvee_{k=1}^K \chi_{i,k}(t;\bm{x})=1
+\Bigr]\ \mathrm{d}t.
+\]
+等价地，记导弹 $M_i$ 的遮蔽时刻集合为
+\[
+\Omega_i(\bm{x})
+=\bigcup_{k=1}^K
+\Bigl\{\,t\in[t_{b,k},\,\min(t_{b,k}+20,T_{\max})]:
+\max_{B\in\partial\Pi(t)} d\!\left(S_k(t),\overline{M_i(t)B}\right)\le R
+\Bigr\},
+\]
+则目标函数为
+\[
+L(\bm{x})=\sum_{i=1}^3 \lambda\!\bigl(\Omega_i(\bm{x})\bigr),
+\]
+其中 $\lambda(\cdot)$ 表示集合的 Lebesgue 测度（长度）。
+
+\paragraph{约束条件}
+\[
+\begin{aligned}
+&\text{速度与航向范围：}& &\phi_j\in[0,2\pi),\quad 70\le v_j\le 140,\quad j=1,\dots,5.\\[2pt]
+&\text{时间可行域：}& &0\le t_{d,k}\le t_{b,k}\le T_{\max},\quad t_{b,k}+20\le T_{\max}.\\[2pt]
+&\text{投放间隔（同一无人机内）：}&
+&t_{d,k'}-t_{d,k}\ge 1,\quad \forall k'<k \text{ 且 } j_{k'}=j_k.\\[2pt]
+&\text{总弹量约束：}& &K\le B_{\max}\ \text{（题设给定，例如 $B_{\max}=15$）}.\\[2pt]
+&\text{起爆延迟范围：}& &t_{b,k}-t_{d,k}\in[\Delta_{\min},\Delta_{\max}]\ \ \text{（如 }[3.6,6.8]\text{）}.
+\end{aligned}
+\]
+\subsection{模型求解}
+\paragraph{求解思路}
+由于目标涉及时变几何与集合并集测度，采用事件驱动的数值优化：
+\begin{enumerate}[leftmargin=2em]
+  \item \textbf{候选生成（逐对播种）：} 对每个「$FY_j$—$M_i$」二元组，在离散网格上枚举 $(\phi_j,v_j,t_{d},t_{b})$，并辅以 LOS 播种（$z$ 匹配 + 端点兜底）扩充可行性；用「外包球快拒 + 线段AABB快拒 + 顶外圈快筛 + 全表面复核」的四层判定，事件驱动扫描 $[t_b,t_b+20]$ 并二分边界得到该候选对导弹 $M_i$ 的遮蔽区间并集与长度 $(\mathcal I,L)$；候选按 $(a,b)$（四舍五入至 $0.02\,\mathrm{s}$）聚类去重与支配删减，保留每对的 Top-$K$。
+  \item \textbf{全局调度（束搜索，SUM 目标）：} 将所有候选拍平，按启发式 $L+0.2\!\cdot\!\max(0,b-t_b)$ 排序；在满足\emph{同一无人机投放间隔}与\emph{总弹量}约束下，逐个考察“选/不选”，仅当该候选对其\emph{对应导弹}的并集长度带来正的\emph{边际增益}时纳入；以目标增量为准剪成固定束宽，得到近似最优子集。
+  \item \textbf{局部细化：} 对已选烟幕弹，固定 $(\phi_{j_k},v_{j_k},\Delta_b)$，在 $(t_{d,k},t_{b,k})$ 的小窗口内离散微调，若对应导弹的并集长度提升则替换参数并更新 $L_{\mathrm{sum}}$。
+  \item \textbf{边界自检：} 对每个导弹最终并集的端点时刻，用高密度采样集复核 $d_{\max}\approx R$，并进行“内/外”微扰一致性检查，确保边界判定正确。
+\end{enumerate}
+
+最终输出为：每架无人机的最优航向与速度 $\{(\phi_j^*,v_j^*)\}_{j=1}^5$、被选烟幕弹集合
+\[
+\bigl\{(j_k^*,t_{d,k}^*,t_{b,k}^*)\bigr\}_{k=1}^{K^*},
+\]
+以及三枚导弹各自的遮蔽并集区间与其总和 $L_{\mathrm{sum}}^*$。
+\subsection{求解结果}
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+
+
+\section{模型的评价}
+
+\subsection{模型的优点}
+\begin{itemize}[itemindent=2em]
+\item 判据清晰，物理含义明确，边界二分法精确定位遮蔽区间；
+\item 算法框架完整，使用了候选生成，调度细化，贪心算法，单时刻判定等等；
+\item 数值稳定性高，输出具有自检机制避免结果错误；
+\item 输出格式标准，便于论文撰写和复现实验。
+\end{itemize}
+
+\subsection{模型的缺点}
+\begin{itemize}[itemindent=2em]
+\item  较为保守，导致候选稀缺或 AND 口径下时长为零；
+\item  启发式方法缺乏全局最优保证，对参数敏感；
+\item  物理模型简化，未考虑风场/浓度演化；
+\item  计算量随采样和候选规模上升较快，需要进一步加速
+\end{itemize}
+
+\subsection{算法复杂度评价}
+\begin{itemize}[itemindent=2em]
+\item 单时刻判定：主要成本在全表面复核，复杂度 O(P)，P 为采样点数；。
+\item 单枚烟雾弹评估：事件驱动扫描约 50–100 次判定，每次 O(P)，总体可控；
+\item 候选生成：多维网格筛选进行去重剪枝，复杂度 O(K log K)，K 为候选条数；
+\item 调度优化：问题 3/4 为 O(K²~K³) 小规模枚举，问题 5 用束搜索降低复杂度到 O(B·W·M)，B 为最大弹数，W 束宽，M 候选规模；
+\item 空间复杂度：主要为采样点集和候选池，O(P+K)，内存需求较小；
+
+\end{itemize}
+
+\subsection{模型与方法的创新性}
+\begin{enumerate}
+（1）遮蔽判定机制的创新\\
+
+• 四层判定框架：建立“外包球快拒 → AABB快拒 → 顶圈快筛 → 全表面复核”的层级判定结构。既有严谨性，又减少高成本计算。\\
+（2）候选生成与剪枝的创新\\
+• LOS 拦截播种：引入LOS播种方法，通过导弹—目标走廊与无人机位置关系直接反推航向与速度候选，解决了传统网格法难以计算可行解的问题。\\
+• 候选聚类与支配删减：提出基于时间区间 (a,b) 桶化与支配删减的方法，快速压缩候选池，同时保持最优解不丢失。\\
+（3）搜索与优化框架的创新\\
+• 束搜索 ：在问题五中引入束搜索替代暴力枚举，通过约束束宽控制复杂度，使得多机多弹多目标下仍能得到高质量解。\\
+• 小窗微调：在初选方案基础上，对投放/起爆时刻进行小范围扫描与二分校正，获得额外遮蔽时长提升。
+
+\end{itemize}
+
+
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+%% 参考文献
+
+% 使用 etoolbox 修补 thebibliography 环境，使其内容两端对齐
+\apptocmd{\thebibliography}{\justifying}{}{}
+% 可选：设置参考文献的悬挂缩进，常见于参考文献规范[4,5](@ref)
+\setlength{\bibhang}{2em} % 设置悬挂缩进量，2em是常用值
+\begin{document}
+
+% 你的论文正文内容...
+
+% 开始参考文献部分
+\begin{thebibliography}{99} % '99' 是一个占位宽度，假设参考文献数量少于100条
+\setlength{\itemsep}{-1pt}   % 进一步减少条目间距
+\setlength{\parskip}{0pt}
+
+
+
+
+
+\bibitem{zhao2004}
+赵民全,王继光.激光烟幕有效遮蔽时间的预测方法[C]//中国光学学会光学测试专业委员会.第十届全国光学测试学术讨论会论文（摘要集）.秦皇岛91404部队93分队;,2004:52-53.
+
+\bibitem{qi2023}
+祁晨彬,蔡依蝶,陈建林,等.基于贪心算法的无人机纯方位无源定位[J].台州学院学报,2023,45(06):1-7.DOI:10.13853/j.cnki.issn.1672-3708.2023.06.001.
+
+\bibitem{luo2022}
+罗瑞耀,王得霖,罗威,等.烟幕弹应对察打一体无人机的投放策略研究[J].光电技术应用,2022,37(06):90-98.
+
+\bibitem{si2016}
+司守奎, 孙兆亮.数学建模算法与应用[M].第2版. 北京:国防工业出版社, 2016.
+
+\bibitem{zhuo2011}
+卓金武. MATLAB在数学建模中的应用[M].北京:北京航空航天大学出版社, 2011.
+
+\end{thebibliography}
+
+\end{document}
+
+
+\newpage
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+%% 附录
+\begin{appendices}
+\section{文件列表}
+\begin{table}[H]
+\centering
+\begin{tabularx}{\textwidth}{LL}
+\toprule
+文件名   & 功能描述 \\
+\midrule
+q1.m & 问题一程序代码 \\
+q2.py & 问题二程序代码 \\
+q3.c & 问题三程序代码 \\
+q4.cpp & 问题四程序代码 \\
+\bottomrule
+\end{tabularx}
+\label{tab:文件列表}
+\end{table}
+
+\section{代码}
+\noindent q1.m
+\lstinputlisting[language=matlab]{code/q1.m}
+q2.py
+\lstinputlisting[language=python]{code/q2.py}
+q3.c
+\lstinputlisting[language=c]{code/q3.c}
+q4.cpp
+\lstinputlisting[language=c++]{code/q4.cpp}
+\end{appendices}
+\end{document}
+
+
+%%%%%双图模板%%%%%%
+\begin{figure}
+\centering
+\subcaptionbox{炉温曲线示意图\label{fig:双图a}}
+{\includegraphics[width=.4\textwidth]{炉温曲线示意图.png}}
+\subcaptionbox{问题1炉温曲线\label{fig:双图b}}
+{\includegraphics[width=.4\textwidth]{问题1炉温曲线.png}}
+\caption{双图}\label{fig:双图}
+\end{figure} 
+%%%%%双图模板%%%%%%
